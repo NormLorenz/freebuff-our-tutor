@@ -230,6 +230,19 @@ html[data-theme="dark"] .theme-icon-moon { display: inline; }
 .bubble-user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
 html[data-theme="dark"] .bubble-user { color: #201812; }
 .bubble-bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+/* Speaker button on a tutor answer (js/speech.js): sits in the corner,
+   with padding reserved so it never covers the text. */
+.bubble-bot.has-speak { position: relative; padding-right: 2.5rem; }
+.bubble-speak {
+  position: absolute; right: 0.3rem; bottom: 0.3rem;
+  width: 1.9rem; height: 1.9rem; padding: 0; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font-size: 0.85rem; line-height: 1; display: inline-flex;
+  align-items: center; justify-content: center; cursor: pointer;
+}
+.bubble-speak:hover { border-color: var(--primary); color: var(--primary); }
+.bubble-speak.is-playing { border-color: var(--primary); background: var(--accent-soft); color: var(--primary); }
+.bubble-speak:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .bubble-error { align-self: flex-start; background: var(--accent-soft); color: var(--text-soft); font-style: italic; }
 .typing-dots { display: inline-flex; gap: 4px; }
 .typing-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-soft); animation: blink 1.2s infinite; }
@@ -340,6 +353,15 @@ html[data-theme="dark"] .tutor-tab.is-active { color: #201812; }
     outline: 2px solid var(--primary); outline-offset: 1px;
   }
   .tutor-topic-hint { font-size: 0.8rem; color: var(--text-soft); margin: 0.3rem 0 0; text-align: center; }
+  /* Tutor voice controls: mute, speed chips and one short status line. */
+  .tutor-soundrow {
+    display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;
+    justify-content: center; margin-top: 0.6rem;
+  }
+  .tutor-rate-word { font-size: 0.8rem; color: var(--text-soft); }
+  .tutor-sound-msg { font-size: 0.8rem; color: var(--text-soft); }
+  .tutor-sound-msg:empty { display: none; }
+  #tutorMute[aria-pressed="false"] { border-color: var(--red-flag); color: var(--red-flag); }
 
   .tutor-quickrow { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   /* Special-character chips (Ä ä Ö ö Ü ü ß): square, so they read as

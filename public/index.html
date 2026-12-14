@@ -258,6 +258,13 @@
           <option value="">— Wähle ein Thema (choose a topic) —</option>
         </select>
         <p class="tutor-topic-hint">Topics come from your plan's lesson pack; each one keeps its own chat history and flashcards.</p>
+        <div class="tutor-soundrow" aria-label="Tutor voice controls">
+          <button type="button" class="chip" id="tutorMute" aria-pressed="true" title="Turn the tutor's voice off">🔊 Voice on</button>
+          <button type="button" class="chip" id="tutorSlower" title="Read the answers more slowly">🐢 Slower</button>
+          <button type="button" class="chip" id="tutorFaster" title="Read the answers more quickly">🐇 Faster</button>
+          <span class="tutor-rate-word" id="tutorRateWord">Normal speed</span>
+          <span class="tutor-sound-msg" id="tutorSoundMsg" role="status" aria-live="polite"></span>
+        </div>
       </div>
       <div class="tutor-tabs" role="tablist" aria-label="My Tutor tools">
         <button class="tutor-tab is-active" id="tutorTabChat" role="tab" aria-selected="true" aria-controls="tutorChatPane" data-tutor-tab="chat">Chat 🎙️</button>
@@ -400,6 +407,7 @@
   <script src="js/chat.js"></script>
   <script src="js/tutor.js"></script>
   <script src="js/flashcards.js"></script>
+  <script src="js/speech.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

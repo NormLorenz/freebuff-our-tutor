@@ -1,7 +1,7 @@
 /**
  * main.js — wires up the GutenTag UI.
  * Requires window.GutenDB (js/db.js), window.GutenChat (js/chat.js),
- * and window.GutenTutor (js/tutor.js).
+ * window.GutenTutor (js/tutor.js) and window.GutenSpeech (js/speech.js).
  */
 (function () {
   "use strict";
@@ -9,6 +9,7 @@
   const Chat = window.GutenChat;
   const Tutor = window.GutenTutor;
   const Flash = window.GutenFlashcards; // Flashcards tab (js/flashcards.js)
+  const Speech = window.GutenSpeech; // spoken answers (js/speech.js)
 
   Flash.init(); // cache the section DOM + set the signed-out default
 
@@ -63,7 +64,26 @@
   function addBubble(logEl, text, kind) {
     const div = document.createElement("div");
     div.className = "bubble bubble-" + kind;
-    div.textContent = text;
+    /* Tutor answers get a speaker button (js/speech.js) so the learner can
+       hear the German. Every other bubble stays plain text. */
+    if (kind === "bot" && logEl === tutorLog && Speech) {
+      div.classList.add("has-speak");
+      const body = document.createElement("span");
+      body.className = "bubble-text";
+      body.textContent = text;
+      div.appendChild(body);
+      const speakBtn = document.createElement("button");
+      speakBtn.type = "button";
+      speakBtn.className = "bubble-speak";
+      speakBtn.textContent = "🔊";
+      speakBtn.title = "Play this answer in German";
+      speakBtn.setAttribute("aria-label", "Play this answer in German");
+      speakBtn.setAttribute("aria-pressed", "false");
+      speakBtn.addEventListener("click", () => Speech.toggle(text, speakBtn));
+      div.appendChild(speakBtn);
+    } else {
+      div.textContent = text;
+    }
     logEl.appendChild(div);
     logEl.scrollTop = logEl.scrollHeight;
     return div;
@@ -197,6 +217,7 @@
   }
 
   function signOut() {
+    if (Speech) Speech.stop(); // never keep reading after the learner leaves
     currentUser = null;
     sessionStorage.removeItem("dl-user"); // session-only: gone when the browser closes
     refreshAuthState();
@@ -535,8 +556,69 @@
     chip.addEventListener("click", () => insertCharacter(chip.dataset.insert))
   );
 
+  /* ================================================================
+     Tutor voice (js/speech.js): mute, speed and one short status line
+     ================================================================ */
+  const muteBtn = $("#tutorMute");
+  const slowerBtn = $("#tutorSlower");
+  const fasterBtn = $("#tutorFaster");
+  const rateWordEl = $("#tutorRateWord");
+  const soundMsgEl = $("#tutorSoundMsg");
+  let soundMsgTimer = null;
+  let warnedNoVoice = false;
+
+  function soundMessage(text) {
+    soundMsgEl.textContent = text;
+    clearTimeout(soundMsgTimer);
+    soundMsgTimer = setTimeout(() => { soundMsgEl.textContent = ""; }, 5000);
+  }
+
+  function renderSoundControls() {
+    if (!Speech) return;
+    const on = Speech.isEnabled();
+    muteBtn.textContent = on ? "🔊 Voice on" : "🔇 Voice off";
+    muteBtn.setAttribute("aria-pressed", String(on));
+    muteBtn.title = on ? "Turn the tutor's voice off" : "Turn the tutor's voice on";
+    rateWordEl.textContent = Speech.rateWord() + " speed";
+  }
+
+  if (Speech) {
+    Speech.setStatusHandler(soundMessage);
+    Speech.onVoicesReady((hasVoice, count) => {
+      renderSoundControls();
+      /* Chrome fills its voice list late, so wait for a non-empty list. */
+      if (count > 0 && !hasVoice && !warnedNoVoice) {
+        warnedNoVoice = true;
+        soundMessage("No German voice installed — answers can't be read aloud.");
+      }
+    });
+    Speech.init().then(renderSoundControls);
+    muteBtn.addEventListener("click", () => {
+      Speech.setEnabled(!Speech.isEnabled());
+      renderSoundControls();
+    });
+    slowerBtn.addEventListener("click", () => {
+      Speech.stepRate(-1);
+      renderSoundControls();
+    });
+    fasterBtn.addEventListener("click", () => {
+      Speech.stepRate(1);
+      renderSoundControls();
+    });
+    /* Hide the whole row when speech synthesis is not available at all. */
+    if (typeof window.speechSynthesis === "undefined") {
+      $$(".tutor-soundrow").forEach((el) => (el.hidden = true));
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") Speech.stop();
+    });
+  } else {
+    $$(".tutor-soundrow").forEach((el) => (el.hidden = true));
+  }
+
   /* Clear history: per-topic when a topic is selected, else the general chat */
   $("#tutorClear").addEventListener("click", async () => {
+    if (Speech) Speech.stop();
     const activeTopic = findTopic(currentTopicId);
     tutorLog.innerHTML = "";
     if (activeTopic && DB && currentUser) {
@@ -556,6 +638,7 @@
      the Flashcards tab at the same topic — one shared dropdown above the
      Chat and Flashcards tabs drives both. */
   topicSelect.addEventListener("change", async () => {
+    if (Speech) Speech.stop();
     currentTopicId = topicSelect.value ? Number(topicSelect.value) : null;
     await showTopicView();
     if (Flash) Flash.setTopic(currentTopicId);
@@ -565,6 +648,7 @@
      My Tutor tabs: Chat ↔ Flashcards
      ================================================================ */
   function showTutorTab(which) {
+    if (Speech) Speech.stop(); // no voice from the tab you just left
     const isChat = which === "chat";
     $("#tutorTabChat").classList.toggle("is-active", isChat);
     $("#tutorTabFlash").classList.toggle("is-active", !isChat);
