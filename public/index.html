@@ -259,7 +259,8 @@
         </select>
         <p class="tutor-topic-hint">Topics come from your plan's lesson pack; each one keeps its own chat history and flashcards.</p>
         <div class="tutor-soundrow" aria-label="Tutor voice controls">
-          <button type="button" class="chip" id="tutorMute" aria-pressed="true" title="Turn the tutor's voice off">🔊 Voice on</button>
+          <button type="button" class="chip" id="tutorInputLang" title="Voice input language: German — click to switch to English" aria-label="Voice input language: German">🎙️ Input: DE</button>
+          <button type="button" class="chip" id="tutorMute" aria-pressed="true" title="Turn the tutor's voice off">🔊 Voice: ON</button>
           <button type="button" class="chip" id="tutorSlower" title="Read the answers more slowly">🐢 Slower</button>
           <button type="button" class="chip" id="tutorFaster" title="Read the answers more quickly">🐇 Faster</button>
           <span class="tutor-rate-word" id="tutorRateWord">Normal speed</span>
@@ -287,8 +288,11 @@
           <button type="button" class="chip chip-insert" data-insert="ß" aria-label="Insert ß (Eszett)" title="Insert ß (Eszett)">ß</button>
           <button type="button" class="chip chip-clear" id="tutorClear" aria-label="Clear tutor chat history" title="Clear the chat history of the selected topic only">🗑️ Clear History</button>
         </div>
+        <p class="tutor-voice-note" id="tutorVoiceNote">Your browser turns your speech into text. GutenTag does not store audio.</p>
+        <p class="tutor-input-status" id="tutorInputStatus" role="status" aria-live="polite"></p>
         <form class="chat-input-row" id="tutorForm">
           <label class="visually-hidden" for="tutorInput">Message to the tutor</label>
+          <button type="button" class="mic-btn" id="tutorMic" aria-label="Speak your German" aria-pressed="false" title="Speak your German">🎤</button>
           <input type="text" id="tutorInput" placeholder="Schreib hier… (write here)" maxlength="500" autocomplete="off" />
           <button type="submit" class="btn btn-primary" aria-label="Send to tutor">Send</button>
         </form>

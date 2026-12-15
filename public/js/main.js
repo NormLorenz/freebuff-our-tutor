@@ -144,6 +144,8 @@
   let tutorLoaded = false;
   let userTopics = []; // the user's own topic pack (copied at signup)
   let currentTopicId = null; // topic whose history is open (null = general chat)
+  let voiceBefore = ""; // composer text before voice input started
+  let suppressVoiceRestore = false; // true when Send cancels the mic on purpose
 
   /* ================================================================
      Auth modal (signup / signin)
@@ -228,6 +230,7 @@
 
   function signOut() {
     if (Speech) Speech.stop(); // never keep reading after the learner leaves
+    if (Speech && Speech.input) Speech.input.cancel();
     currentUser = null;
     sessionStorage.removeItem("dl-user"); // session-only: gone when the browser closes
     refreshAuthState();
@@ -474,6 +477,13 @@
 
   tutorForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    /* If the mic is open, stop it but keep the text the learner already
+       sees in the composer, then send that text. */
+    if (Speech && Speech.input && Speech.input.isActive()) {
+      suppressVoiceRestore = true;
+      Speech.input.cancel();
+      suppressVoiceRestore = false;
+    }
     const q = tutorInput.value.trim();
     if (!q || tutorBusy) return;
     tutorBusy = true;
@@ -555,6 +565,7 @@
       tutorMessages = tutorMessages.slice(-40);
     }
     tutorBusy = false;
+    if (Speech && Speech.input) Speech.input.markIdle();
     tutorInput.focus();
   });
 
@@ -575,15 +586,22 @@
   );
 
   /* ================================================================
-     Tutor voice (js/speech.js): mute, speed and one short status line
+     Tutor voice (js/speech.js): output mute/speed, voice input,
+     confidence hints and one short status line
      ================================================================ */
   const muteBtn = $("#tutorMute");
   const slowerBtn = $("#tutorSlower");
   const fasterBtn = $("#tutorFaster");
   const rateWordEl = $("#tutorRateWord");
   const soundMsgEl = $("#tutorSoundMsg");
+  const tutorMic = $("#tutorMic");
+  const tutorInputLang = $("#tutorInputLang");
+  const tutorVoiceNote = $("#tutorVoiceNote");
+  const tutorInputStatus = $("#tutorInputStatus");
   let soundMsgTimer = null;
+  let voiceStatusTimer = null;
   let warnedNoVoice = false;
+  const voiceSupported = !!(Speech && Speech.input && Speech.input.supported());
 
   function soundMessage(text) {
     soundMsgEl.textContent = text;
@@ -591,10 +609,141 @@
     soundMsgTimer = setTimeout(() => { soundMsgEl.textContent = ""; }, 5000);
   }
 
+  function voiceStatus(text, opts) {
+    if (!tutorInputStatus) return;
+    opts = opts || {};
+    tutorInputStatus.textContent = text || "";
+    tutorInputStatus.classList.toggle("is-error", !!opts.error);
+    clearTimeout(voiceStatusTimer);
+    if (text && !opts.sticky) {
+      voiceStatusTimer = setTimeout(() => {
+        tutorInputStatus.textContent = "";
+        tutorInputStatus.classList.remove("is-error");
+      }, 6000);
+    }
+  }
+
+  function restoreVoiceComposer() {
+    tutorInput.value = voiceBefore;
+    tutorInput.classList.remove("is-interim");
+  }
+
+  function fillVoiceComposer(text) {
+    const base = voiceBefore.trim();
+    const max = tutorInput.maxLength > 0 ? tutorInput.maxLength : 500;
+    tutorInput.value = (base ? base + " " + text : text).slice(0, max);
+  }
+
+  function focusTutorSend() {
+    const sendBtn = tutorForm.querySelector('button[type="submit"]');
+    if (sendBtn) sendBtn.focus();
+  }
+
+  function submitTutorForm() {
+    if (tutorBusy) return;
+    if (typeof tutorForm.requestSubmit === "function") tutorForm.requestSubmit();
+    else tutorForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  }
+
+  function renderInputLang() {
+    if (!Speech || !Speech.getInputLang || !tutorInputLang) return;
+    const lang = Speech.getInputLang();
+    const isDe = /^de/i.test(lang);
+    const label = isDe ? "German" : "English";
+    const other = isDe ? "English" : "German";
+    tutorInputLang.textContent = "🎙️ Input: " + (isDe ? "DE" : "EN");
+    tutorInputLang.title = "Voice input language: " + label + " — click to switch to " + other;
+    tutorInputLang.setAttribute("aria-label", "Voice input language: " + label + ". Switch to " + other + ".");
+  }
+
+  function renderVoiceState(state) {
+    if (!tutorMic) return;
+    const listening = state === "listening";
+    const requesting = state === "requesting";
+    tutorMic.classList.toggle("is-listening", listening);
+    tutorMic.classList.toggle("is-requesting", requesting);
+    tutorMic.setAttribute("aria-pressed", String(listening || requesting));
+    let label = "Speak your German";
+    if (requesting) label = "Waiting for microphone permission";
+    else if (listening) label = "Stop listening";
+    else if (state === "processing") label = "Turning speech into text";
+    tutorMic.textContent = listening ? "⏹" : "🎤";
+    tutorMic.title = label;
+    tutorMic.setAttribute("aria-label", label);
+    if (requesting) voiceStatus("Allow the microphone…", { sticky: true });
+    else if (listening) voiceStatus("Listening… Tap ⏹ to stop.", { sticky: true });
+    else if (state === "processing") voiceStatus("Turning speech into text…", { sticky: true });
+    else tutorInput.classList.remove("is-interim");
+  }
+
+  function handleVoiceCommand(cmd) {
+    Speech.input.markIdle();
+    tutorInput.classList.remove("is-interim");
+    restoreVoiceComposer();
+    if (cmd === "stop") {
+      voiceStatus("");
+      tutorInput.focus();
+      return;
+    }
+    if (cmd === "send") {
+      if (!tutorInput.value.trim()) {
+        voiceStatus("Nothing to send yet. Type or speak a sentence first.", {});
+        tutorInput.focus();
+        return;
+      }
+      if (tutorBusy) {
+        voiceStatus("The tutor is still answering. Please wait.", {});
+        return;
+      }
+      voiceStatus("Sending…", {});
+      submitTutorForm();
+      return;
+    }
+    if (cmd === "again") {
+      const bubbles = tutorLog.querySelectorAll(".bubble-bot.has-speak");
+      const last = bubbles[bubbles.length - 1];
+      const body = last && last.querySelector(".bubble-text");
+      const btn = last && last.querySelector(".bubble-speak");
+      if (last && body) Speech.speak(body.textContent, btn);
+      else voiceStatus("No tutor answer to repeat yet.", {});
+      tutorInput.focus();
+      return;
+    }
+    if (cmd === "slower") {
+      Speech.stepRate(-1);
+      renderSoundControls();
+      voiceStatus("Slower speed: " + Speech.rateWord() + ".", {});
+      tutorInput.focus();
+    }
+  }
+
+  function handleVoiceFinal(result) {
+    tutorInput.classList.remove("is-interim");
+    const cmd = Speech.rules.detectCommand(result.text);
+    if (cmd) {
+      handleVoiceCommand(cmd);
+      return;
+    }
+    fillVoiceComposer(result.text);
+    if (result.band === "review") {
+      voiceStatus("I heard that — please check it before sending.", {});
+      focusTutorSend();
+      return;
+    }
+    if (Speech.getSettings().autoSend) {
+      Speech.input.markIdle();
+      voiceStatus("Voice text added. Sending…", {});
+      submitTutorForm();
+      return;
+    }
+    voiceStatus("Voice text added. Press Send when ready.", {});
+    focusTutorSend();
+  }
+
   function renderSoundControls() {
     if (!Speech) return;
     const on = Speech.isEnabled();
-    muteBtn.textContent = on ? "🔊 Voice on" : "🔇 Voice off";
+    muteBtn.textContent = on ? "🔊 Voice: ON" : "🔇 Voice: OFF";
     muteBtn.setAttribute("aria-pressed", String(on));
     muteBtn.title = on ? "Turn the tutor's voice off" : "Turn the tutor's voice on";
     rateWordEl.textContent = Speech.rateWord() + " speed";
@@ -610,7 +759,75 @@
         soundMessage("No German voice installed — answers can't be read aloud.");
       }
     });
-    Speech.init().then(renderSoundControls);
+
+    /* Voice input: mic button, interim composer text, mic status line. */
+    if (voiceSupported) {
+      tutorMic.disabled = true; // wait for saved settings before listening
+      Speech.input.setHandlers({
+        onState: renderVoiceState,
+        onInterim: (text) => {
+          const base = voiceBefore.trim();
+          const max = tutorInput.maxLength > 0 ? tutorInput.maxLength : 500;
+          tutorInput.value = (base ? base + " " + text : text).slice(0, max);
+          tutorInput.classList.add("is-interim");
+        },
+        onFinal: handleVoiceFinal,
+        onError: (info) => {
+          restoreVoiceComposer();
+          const soft = info && (info.code === "no-speech" || info.code === "low-confidence" || info.code === "aborted");
+          voiceStatus(
+            (info && info.message) || "Voice input failed. Try again or type it.",
+            { error: !soft }
+          );
+          tutorInput.focus();
+        },
+        onCancel: () => {
+          if (suppressVoiceRestore) {
+            tutorInput.classList.remove("is-interim");
+          } else {
+            restoreVoiceComposer();
+            voiceStatus("");
+            tutorInput.focus();
+          }
+        },
+      });
+      tutorMic.addEventListener("click", () => {
+        if (tutorMic.disabled) return;
+        const state = Speech.input.getState();
+        if (state === "requesting" || state === "listening" || state === "processing") {
+          Speech.input.stop();
+          return;
+        }
+        voiceBefore = tutorInput.value;
+        tutorInput.classList.remove("is-interim");
+        Speech.input.start();
+      });
+      tutorInputLang.addEventListener("click", () => {
+        if (!Speech || !Speech.input) return;
+        if (Speech.input.isActive()) Speech.input.cancel();
+        const next = /^de/i.test(Speech.getInputLang()) ? "en-US" : "de-DE";
+        Speech.setInputLang(next);
+        renderInputLang();
+        voiceStatus("Voice input language: " + (/^de/i.test(next) ? "German." : "English."), {});
+        tutorInput.focus();
+      });
+      tutorInput.addEventListener("input", () => {
+        if (Speech.input.getState() === "review") Speech.input.markIdle();
+        tutorInput.classList.remove("is-interim");
+      });
+    } else {
+      tutorMic.hidden = true;
+      tutorInputLang.hidden = true;
+      tutorVoiceNote.hidden = true;
+      voiceStatus("Voice input needs Chrome, Edge, or Safari. You can keep typing.", { sticky: true });
+    }
+
+    Speech.init().then(() => {
+      renderSoundControls();
+      renderInputLang();
+      if (voiceSupported) tutorMic.disabled = false;
+    });
+
     muteBtn.addEventListener("click", () => {
       Speech.setEnabled(!Speech.isEnabled());
       renderSoundControls();
@@ -623,20 +840,28 @@
       Speech.stepRate(1);
       renderSoundControls();
     });
-    /* Hide the whole row when speech synthesis is not available at all. */
+    /* Hide output controls when speech synthesis is missing. Input
+       language stays available if speech recognition exists. */
     if (typeof window.speechSynthesis === "undefined") {
-      $$(".tutor-soundrow").forEach((el) => (el.hidden = true));
+      [muteBtn, slowerBtn, fasterBtn, rateWordEl].forEach((el) => { if (el) el.hidden = true; });
     }
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") Speech.stop();
+      if (document.visibilityState === "hidden") {
+        Speech.stop();
+        if (Speech.input) Speech.input.cancel();
+      }
     });
   } else {
     $$(".tutor-soundrow").forEach((el) => (el.hidden = true));
+    if (tutorMic) tutorMic.hidden = true;
+    if (tutorInputLang) tutorInputLang.hidden = true;
+    if (tutorVoiceNote) tutorVoiceNote.hidden = true;
   }
 
   /* Clear history: per-topic when a topic is selected, else the general chat */
   $("#tutorClear").addEventListener("click", async () => {
     if (Speech) Speech.stop();
+    if (Speech && Speech.input) Speech.input.cancel();
     const activeTopic = findTopic(currentTopicId);
     tutorLog.innerHTML = "";
     if (activeTopic && DB && currentUser) {
@@ -657,6 +882,7 @@
      Chat and Flashcards tabs drives both. */
   topicSelect.addEventListener("change", async () => {
     if (Speech) Speech.stop();
+    if (Speech && Speech.input) Speech.input.cancel();
     currentTopicId = topicSelect.value ? Number(topicSelect.value) : null;
     await showTopicView();
     if (Flash) Flash.setTopic(currentTopicId);
@@ -667,6 +893,7 @@
      ================================================================ */
   function showTutorTab(which) {
     if (Speech) Speech.stop(); // no voice from the tab you just left
+    if (Speech && Speech.input) Speech.input.cancel();
     const isChat = which === "chat";
     $("#tutorTabChat").classList.toggle("is-active", isChat);
     $("#tutorTabFlash").classList.toggle("is-active", !isChat);

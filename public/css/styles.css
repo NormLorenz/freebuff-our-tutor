@@ -363,6 +363,32 @@ html[data-theme="dark"] .tutor-tab.is-active { color: #201812; }
   .tutor-sound-msg:empty { display: none; }
   #tutorMute[aria-pressed="false"] { border-color: var(--red-flag); color: var(--red-flag); }
 
+  /* Voice input: privacy note, one status line, and the mic button. */
+  .tutor-voice-note { font-size: 0.75rem; color: var(--text-soft); margin: 0; text-align: center; }
+  .tutor-input-status { font-size: 0.8rem; color: var(--text-soft); margin: 0; min-height: 1.1em; }
+  .tutor-input-status:empty { display: none; }
+  .tutor-input-status.is-error { color: var(--red-flag); }
+  .mic-btn {
+    flex: 0 0 auto; min-width: 2.65rem; padding: 0 0.55rem;
+    border: 1.5px solid var(--border); border-radius: 999px;
+    background: var(--bg-alt); color: var(--text); font-size: 1rem; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .mic-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .mic-btn.is-requesting { border-color: var(--primary); color: var(--primary); }
+  .mic-btn.is-listening {
+    border-color: var(--red-flag); background: var(--red-flag); color: #fff;
+    animation: mic-pulse 1.2s ease-in-out infinite;
+  }
+  html[data-theme="dark"] .mic-btn.is-listening { color: #201812; }
+  .mic-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .mic-btn:disabled { opacity: 0.55; cursor: wait; }
+  @keyframes mic-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(179, 50, 63, 0.35); }
+    50% { box-shadow: 0 0 0 6px rgba(179, 50, 63, 0); }
+  }
+  .chat-input-row input.is-interim { font-style: italic; color: var(--text-soft); border-style: dashed; }
+
   .tutor-quickrow { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   /* Special-character chips (Ä ä Ö ö Ü ü ß): square, so they read as
      an insert-keyboard rather than phrase buttons. */
@@ -454,6 +480,10 @@ html[data-theme="dark"] .tutor-tab.is-active { color: #201812; }
   .chat-input-row { flex-wrap: wrap; }
   .chat-input-row input { flex: 1 1 100%; }
   .chat-input-row .btn { flex: 1; }
+  /* Keep mic + input + Send on one row in My Tutor. */
+  #tutorForm { flex-wrap: nowrap; }
+  #tutorForm input { flex: 1 1 auto; }
+  #tutorForm .btn { flex: 0 0 auto; }
   #newsletterForm input { min-width: 0; }
 }
 
