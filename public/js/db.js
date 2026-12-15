@@ -249,6 +249,11 @@ const Users = {
     return rows[0] || null;
   },
 
+  async count() {
+    const all = await store.table("users");
+    return all.length;
+  },
+
   async authenticate(email, password) {
     const user = await Users.findByEmail(email);
     if (!user) throw new Error("No account found with that email — why not sign up? 🥨");

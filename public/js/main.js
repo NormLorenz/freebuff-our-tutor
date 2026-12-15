@@ -154,11 +154,21 @@
   const successBox = $("#authSuccess");
   let currentUser = null;
 
-  function openAuth(tab) {
+  async function openAuth(tab) {
     modal.hidden = false;
-    showTab(tab || "signup");
+    let which = tab;
+    if (!which) {
+      // No explicit choice (header button): existing accounts mean Sign In,
+      // otherwise the visitor can only start with Sign Up.
+      let hasAccounts = false;
+      if (DB && DB.Users && DB.Users.count) {
+        try { hasAccounts = (await DB.Users.count()) > 0; } catch (_) { /* default to signup */ }
+      }
+      which = hasAccounts ? "signin" : "signup";
+    }
+    showTab(which);
     refreshAuthState();
-    (tab === "signin" ? $("#siEmail") : $("#sgName")).focus();
+    (which === "signin" ? $("#siEmail") : $("#sgName")).focus();
   }
   function closeAuth() {
     modal.hidden = true;
@@ -222,6 +232,7 @@
     sessionStorage.removeItem("dl-user"); // session-only: gone when the browser closes
     refreshAuthState();
     closeAuth();
+    window.scrollTo({ top: 0, behavior: "smooth" });
     formMsg($("#signinMsg"), "Signed out. Bis bald! 👋", true);
   }
 
@@ -238,7 +249,7 @@
     if (currentUser) {
       signOut();
     } else {
-      openAuth("signup");
+      openAuth();
     }
   });
   $$(".plan-cta, [data-signup]").forEach((btn) =>
@@ -304,7 +315,14 @@
     if (currentUser) refreshAuthState();
   } catch (_) { /* ignore corrupt session */ }
 
-  $("#authSuccessClose").addEventListener("click", closeAuth);
+  $("#authSuccessClose").addEventListener("click", () => {
+    closeAuth();
+    const tutor = $("#tutor");
+    if (tutor && currentUser) {
+      try { history.replaceState(null, "", "#tutor"); } catch (_) { /* ok */ }
+      tutor.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
 
   /* ================================================================
      Service bot (Visit section) — via js/chat.js + DB persistence
